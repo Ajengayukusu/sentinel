@@ -106,14 +106,14 @@ class Agent:
                             "Tests: " + ("PASS" if test.passed else
                                          "FAIL (timed out)" if test.timed_out else "FAIL") +
                             f" via `{' '.join(test.command)}` (exit {test.returncode})."
-                            if test.ran else f"Tests: not run — {test.skipped_reason}"
+                            if test.ran else f"Tests: not run: {test.skipped_reason}"
                         )
                         trace.tool_result("test", "sandbox.run_tests", test_summary,
                                           {"passed": test.passed, "timed_out": test.timed_out})
                     finally:
                         Sandbox.cleanup(tmp)
                 except PolicyViolation as exc:
-                    test_summary = f"Tests: not run — {exc}"
+                    test_summary = f"Tests: not run: {exc}"
                     trace.refusal("test", str(exc))
 
             # 5. Model review (or deterministic mock), grounded in facts.
@@ -152,8 +152,9 @@ class Agent:
             trace.refusal("guard", f"policy refusal: {exc}")
             return self._finish(outcome, "refused", str(exc))
         except Exception as exc:  # honest failure, recorded, never hidden
-            trace.event("error", "error", f"run failed: {exc}")
-            return self._finish(outcome, "error", f"run failed: {exc}")
+            detail = f"run failed: {type(exc).__name__}: {exc}"
+            trace.event("error", "error", detail)
+            return self._finish(outcome, "error", detail)
 
     # -- scan-file mode: run the same policy engine over a local file -------
     def scan_file(self, path: Path) -> RunOutcome:
@@ -191,8 +192,8 @@ class Agent:
                             "review_posted": outcome.review_posted,
                             "refusals": self.policy.refusals})
         self.trace.write_summary(
-            f"Sentinel run {self.trace.run_id} — {stopped}",
-            [f"- Outcome: **{stopped}** — {reason}",
+            f"Sentinel run {self.trace.run_id}: {stopped}",
+            [f"- Outcome: **{stopped}**: {reason}",
              f"- Risk: {outcome.risk}; findings: {outcome.findings}",
              f"- Tests passed: {outcome.tests_passed}",
              f"- Review posted: {outcome.review_posted}",

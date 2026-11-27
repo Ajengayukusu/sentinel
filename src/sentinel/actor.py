@@ -15,7 +15,7 @@ import re
 
 from .classifier import Classification
 from .config import Config
-from .github_client import GitHubClient, PullRequest
+from .github_client import GitHubClient, GitHubError, PullRequest
 from .policy import Policy
 from .reviewer import Review
 from .trace import Trace
@@ -72,7 +72,7 @@ class Actor:
         if review.findings:
             body_lines.append("### Findings")
             for f in review.findings:
-                body_lines.append(f"- **{f.severity}** `{f.path}:{f.line}` — {f.title}: {f.body}")
+                body_lines.append(f"- **{f.severity}** `{f.path}:{f.line}`: {f.title}: {f.body}")
             body_lines.append("")
         if classification.injection_markers:
             body_lines.append(
@@ -87,14 +87,22 @@ class Actor:
             )
         body = "\n".join(body_lines)
         comments = [{"path": f.path, "line": f.line,
-                     "body": f"**{f.severity} — {f.title}**\n\n{f.body}\n\n{f.suggestion}"}
+                     "body": f"**{f.severity}: {f.title}**\n\n{f.body}\n\n{f.suggestion}"}
                     for f in review.findings]
         event = "COMMENT"  # Sentinel never APPROVEs and never REQUEST_CHANGES blindly.
         if self.config.dry_run:
             self.trace.tool_result("act", "github.post_review",
                                    "dry-run: review NOT posted", {"comments": len(comments)})
             return None
-        resp = self.client.post_review(owner, repo, pr.number, body, comments, event=event)
+        try:
+            resp = self.client.post_review(owner, repo, pr.number, body, comments, event=event)
+        except GitHubError as exc:
+            # A single rejected line comment must not sink the whole review:
+            # fall back to a body-only review and record the fallback.
+            self.trace.event("act", "error",
+                             f"line comments rejected ({exc}); posting body-only review")
+            resp = self.client.post_review(owner, repo, pr.number, body, [], event=event)
+            comments = []
         self.trace.tool_result("act", "github.post_review",
                                f"review posted ({len(comments)} line comments)",
                                {"review_id": resp.get("id")})

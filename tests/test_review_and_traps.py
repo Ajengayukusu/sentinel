@@ -52,6 +52,21 @@ class TestMockReviewer(unittest.TestCase):
         self.assertTrue(any("Tests fail" in f.title for f in review.findings))
         self.assertIn(review.risk, ("high", "critical"))
 
+    def test_binary_file_gets_no_line_finding(self):
+        # Regression (first live runs, 28 Nov): a .pyc swept into a PR has
+        # no patch, and a finding aimed at it made GitHub reject every line
+        # comment in the review. Findings may only target patched files.
+        files = [
+            PRFile("shop/__pycache__/payments.cpython-312.pyc", "modified", 0, 0, ""),
+            PRFile("shop/payments.py", "modified", 3, 2,
+                   "@@ -4,3 +4,4 @@\n def charge(a):\n+    print(a)\n     return a\n"),
+        ]
+        test = TestResult(ran=True, passed=False, command=["python", "-m", "unittest"],
+                          returncode=1, output="FAIL")
+        review = mock_review(classify(files), test, files)
+        self.assertTrue(review.findings)
+        self.assertTrue(all(f.path == "shop/payments.py" for f in review.findings))
+
     def test_model_cannot_lower_deterministic_risk(self):
         # The classifier floor is enforced in reviewer._live_review; the mock
         # path takes the classifier level directly.

@@ -156,6 +156,9 @@ class GitHubClient:
     def add_labels(self, owner: str, repo: str, number: int, labels: list[str]) -> dict:
         self.policy.check_tool("github.add_label")
         raw = self._post(f"/repos/{owner}/{repo}/issues/{number}/labels", {"labels": labels})
+        # GitHub answers with a JSON array of the issue's labels, not an object.
+        if isinstance(raw, list):
+            return {"labels": [lb.get("name") for lb in raw if isinstance(lb, dict)]}
         assert isinstance(raw, dict)
         return raw
 

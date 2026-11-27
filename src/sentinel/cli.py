@@ -53,7 +53,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if outcome.fix_pr_url:
         print(f"Fix PR: {outcome.fix_pr_url}")
     if monitor_server:
-        print("Monitor still running — Ctrl+C to stop.")
+        print("Monitor still running. Ctrl+C to stop.")
         try:
             while True:
                 time.sleep(3600)

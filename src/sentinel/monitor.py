@@ -25,7 +25,7 @@ from .trace import Trace
 DASHBOARD_HTML = """<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sentinel — Live Monitor</title>
+<title>Sentinel Live Monitor</title>
 <style>
 :root{--bg:#0a0a0b;--panel:#111113;--panel2:#18181b;--line:#26262a;--text:#fafafa;
 --muted:#a1a1aa;--green:#22c55e;--amber:#f59e0b;--red:#ef4444;--blue:#60a5fa;
@@ -74,7 +74,7 @@ background:var(--panel2);border:1px solid var(--line);color:var(--muted);min-wid
 footer{color:var(--muted);font-size:12px;text-align:center;padding:8px}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
-<header><div class="logo">S</div><div><h1>Sentinel</h1><div class="sub">Live run monitor — PR guardian</div></div>
+<header><div class="logo">S</div><div><h1>Sentinel</h1><div class="sub">Live run monitor, PR guardian</div></div>
 <span class="pulse" id="pulse"></span><span class="sub" id="runId">no run yet</span>
 <button id="stopBtn" onclick="stopRun()">Stop run</button></header>
 <main>
@@ -85,7 +85,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:8px}
 <div class="card"><div class="k">Kill switch</div><div class="v" id="kill">Armed</div></div>
 </div>
 <section><h2>Findings</h2><ul id="findings"><li class="empty">No findings yet.</li></ul></section>
-<section><h2>Trace — live</h2><ul id="timeline"><li class="empty">Waiting for a run… start one with <code>sentinel run &lt;owner/repo&gt; &lt;pr&gt;</code></li></ul></section>
+<section><h2>Live trace</h2><ul id="timeline"><li class="empty">Waiting for a run… start one with <code>sentinel run &lt;owner/repo&gt; &lt;pr&gt;</code></li></ul></section>
 </main>
 <footer>Sentinel · Agentware Track T5 · every line above is live data from the trace file</footer>
 <script>
@@ -110,7 +110,7 @@ async function tick(){
     document.getElementById('findingsCount').textContent=findings;
     const tl=document.getElementById('timeline');
     if(evs.length){
-      tl.innerHTML=evs.slice(-40).map(e=>'<li><span class="t">'+(e.elapsed_s||0).toFixed(1)+'s</span><span class="tag '+e.kind+'">'+e.kind+'</span><span><b>'+e.step+'</b> — '+escapeHtml(e.detail||'')+'</span></li>').join('');
+      tl.innerHTML=evs.slice(-40).map(e=>'<li><span class="t">'+(e.elapsed_s||0).toFixed(1)+'s</span><span class="tag '+e.kind+'">'+e.kind+'</span><span><b>'+e.step+'</b>: '+escapeHtml(e.detail||'')+'</span></li>').join('');
     }
     const fl=document.getElementById('findings');
     const fEvs=evs.filter(e=>e.kind==='tool_result'&&e.data&&e.data.tool==='model.review');
