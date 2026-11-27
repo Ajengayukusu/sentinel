@@ -60,7 +60,7 @@ All outside content (PR text, diffs, comments, test output) is **untrusted data*
 git clone https://github.com/Ajengayukusu/sentinel.git
 cd sentinel
 cp .env.example .env   # fill in keys, or leave empty for mock mode
-python3 -m unittest discover -s tests   # 42 tests, no network
+python3 -m unittest discover -s tests   # 71 tests, no network
 
 # Review a PR in mock mode (no model key, no writes to GitHub):
 PYTHONPATH=src python3 -m sentinel.cli run octocat/hello-world 1 --mock --dry-run
