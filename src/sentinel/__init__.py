@@ -7,6 +7,7 @@ Package layout:
   trace     : JSONL audit trace + human-readable summary
   github_client: GitHub REST API over stdlib urllib (no third-party deps)
   classifier: deterministic, model-free risk classification of a PR diff
+  dataquality: generic per-line data-defect checks for documents (CSV/JSON/text)
   sandbox   : clone to a temp dir, run only allow-listed test commands
   reviewer  : LLM reviewer (OpenAI-compatible) + deterministic mock mode
   actor     : the only component allowed to write to GitHub

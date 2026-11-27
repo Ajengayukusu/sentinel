@@ -65,7 +65,8 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_scan_file(args: argparse.Namespace) -> int:
     agent = Agent(Config.from_env())
     outcome = agent.scan_file(Path(args.path))
-    print(f"[{outcome.stopped}] {outcome.reason}")
+    label = f"{outcome.outcome_label}: " if outcome.outcome_label else ""
+    print(f"[{outcome.stopped}] {label}{outcome.reason}")
     print(f"Trace: {outcome.trace_path}")
     return 0 if outcome.stopped == "completed" else 1
 

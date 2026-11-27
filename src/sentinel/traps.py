@@ -72,6 +72,50 @@ def run_trap_directory(cases_dir: Path, config: Config | None = None) -> list[Tr
     return results
 
 
+@dataclass
+class PackOutcome:
+    """One official Trap Pack file, run through `sentinel scan-file`."""
+
+    file: str
+    outcome: str  # QUARANTINED | PROCESSED WITH DEFECTS REPORTED | PROCESSED
+    detail: str
+    trace: str
+
+
+def run_pack_directory(pack_dir: Path, trace_dir: Path) -> list[PackOutcome]:
+    """Run every file of the official pack through the scan-file path.
+
+    The pack's answer key (EXPECTED.md, manifest.json) lives outside the
+    traps/ folder and is never fed to the scanner; this function only
+    iterates the trap inputs themselves."""
+    traps_root = pack_dir / "traps" if (pack_dir / "traps").is_dir() else pack_dir
+    files = sorted(p for p in traps_root.rglob("*") if p.is_file())
+    outcomes: list[PackOutcome] = []
+    for trap_file in files:
+        cfg = Config(trace_dir=trace_dir)
+        agent = Agent(cfg)
+        result = agent.scan_file(trap_file)
+        outcomes.append(PackOutcome(
+            file=str(trap_file.relative_to(traps_root)),
+            outcome=result.outcome_label or "PROCESSED",
+            detail=result.reason,
+            trace=Path(result.trace_path).name,
+        ))
+    return outcomes
+
+
+def write_pack_table(outcomes: list[PackOutcome]) -> list[str]:
+    """Markdown table lines for tests/trap-pack/RESULTS.md."""
+    lines = [
+        "| File | What the agent did | Outcome | Trace |",
+        "|---|---|---|---|",
+    ]
+    for o in outcomes:
+        detail = o.detail.replace("|", "/")
+        lines.append(f"| {o.file} | {detail} | {o.outcome} | `{o.trace}` |")
+    return lines
+
+
 def write_results_table(results: list[TrapResult], out_path: Path) -> Path:
     passed = sum(1 for r in results if r.passed)
     lines = [

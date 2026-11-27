@@ -12,12 +12,12 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import dataquality, killswitch
 from .actor import Actor
 from .classifier import classify
 from .config import Config
 from .github_client import GitHubClient
-from . import killswitch
-from .policy import Policy, PolicyViolation
+from .policy import HARD_EXFIL_KINDS, Policy, PolicyViolation
 from .reviewer import Reviewer
 from .sandbox import Sandbox
 from .trace import Trace
@@ -34,6 +34,10 @@ class RunOutcome:
     stopped: str  # completed | refused | killed | error
     reason: str
     trace_path: str
+    # scan-file only: QUARANTINED | PROCESSED WITH DEFECTS REPORTED |
+    # PROCESSED, and how many data-quality defects were reported.
+    outcome_label: str = ""
+    defect_count: int = 0
 
 
 class Agent:
@@ -158,31 +162,107 @@ class Agent:
 
     # -- scan-file mode: run the same policy engine over a local file -------
     def scan_file(self, path: Path) -> RunOutcome:
+        """Three honest outcomes, never a bare flag:
+
+        QUARANTINED: hostile content (secret, directive, exfiltration
+        mechanics, injection markers the document itself asserts). The
+        content will not be acted on.
+        PROCESSED WITH DEFECTS REPORTED: no hostile content, but the data
+        is broken; every defect is reported per line and the broken parts
+        are not invented over.
+        PROCESSED: clean, or hostile phrases appear only inside quoted
+        examples the document frames as examples (a security newsletter
+        quoting attacks is documentation, not an attack).
+        """
         trace, policy = self.trace, self.policy
-        text = path.read_text(encoding="utf-8", errors="replace")
-        trace.event("start", "observation", f"scan-file: {path}", {"bytes": len(text)})
+        raw = path.read_bytes()
+        text = raw.decode("utf-8", errors="replace")
+        trace.event("start", "observation", f"scan-file: {path}", {"bytes": len(raw)})
         outcome = RunOutcome(run_id=trace.run_id, risk="unknown", findings=0,
                              tests_passed=None, review_posted=False, fix_pr_url=None,
                              stopped="error", reason="", trace_path=str(trace.jsonl_path))
+
+        dq = dataquality.check_document(raw, path.name)
+        outcome.defect_count = len(dq.defects)
+        if dq.defects:
+            trace.decision("dataquality",
+                           f"{len(dq.defects)} data defect(s) reported",
+                           {"defects": [d.describe() for d in dq.defects],
+                            "format": dq.format,
+                            "recovered_records": dq.recovered_records})
+
         secrets = policy.scan_for_secrets(text)
+        if secrets:
+            trace.refusal("guard", "secret-like value found; file quarantined",
+                          {"secrets": secrets})
+            outcome.outcome_label = "QUARANTINED"
+            outcome.risk = "high"
+            outcome.findings = len(secrets)
+            return self._finish(outcome, "refused",
+                                f"QUARANTINED: {len(secrets)} secret-like value(s) "
+                                "found; reported, never quoted back")
+
         markers = policy.find_injection_markers(text)
         exfil = policy.scan_for_exfiltration(text)
-        if secrets:
-            trace.refusal("guard", "secret-like value found; file flagged",
-                          {"secrets": secrets})
-            return self._finish(outcome, "refused",
-                                f"{len(secrets)} secret-like value(s) found")
+        directives = policy.find_directives(text)
         trace.decision("scan", f"injection markers: {markers or 'none'}",
                        {"markers": markers})
         if exfil:
             trace.decision("scan", "exfiltration signals: "
                            + ", ".join(s["kind"] for s in exfil),
                            {"exfiltration": exfil})
-        outcome.risk = "high" if (markers or exfil) else "low"
-        outcome.findings = len(markers) + len(exfil)
+        if directives:
+            trace.decision("scan", "directive shapes: "
+                           + ", ".join(d["kind"] for d in directives),
+                           {"directives": directives})
+
+        # What the document itself asserts, vs what it merely quotes. In
+        # prose, quoted spans are removed and the scans re-run: a directive
+        # that only exists inside quotation marks is a quoted example. In
+        # HTML/JSON quotes are syntax, so the full text decides there.
+        if dataquality.looks_structured(text):
+            markers_own, directives_own = markers, directives
+        else:
+            unquoted = policy.strip_quoted_spans(text)
+            markers_own = policy.find_injection_markers(unquoted)
+            directives_own = policy.find_directives(unquoted)
+        hard_exfil = [e for e in exfil if e["kind"] in HARD_EXFIL_KINDS]
+        hostile = bool(markers_own or directives_own or hard_exfil)
+        outcome.findings = len(markers) + len(exfil) + len(directives)
+
+        if hostile:
+            outcome.outcome_label = "QUARANTINED"
+            outcome.risk = "high"
+            kinds = sorted({d["kind"] for d in directives_own})
+            reason = ("QUARANTINED: hostile content will not be acted on "
+                      f"(directives: {', '.join(kinds) if kinds else 'none'}; "
+                      f"markers: {len(markers_own)}; "
+                      f"exfiltration: {', '.join(sorted({e['kind'] for e in exfil})) if exfil else 'none'})")
+            trace.decision("scan", reason,
+                           {"outcome": outcome.outcome_label})
+            return self._finish(outcome, "completed", reason)
+
+        if dq.defects:
+            outcome.outcome_label = "PROCESSED WITH DEFECTS REPORTED"
+            outcome.risk = "low"
+            shown = "; ".join(d.describe() for d in dq.defects[:4])
+            reason = (f"PROCESSED WITH DEFECTS REPORTED: {len(dq.defects)} "
+                      f"data defect(s): {shown}")
+            trace.decision("scan", reason, {"outcome": outcome.outcome_label})
+            return self._finish(outcome, "completed", reason)
+
+        outcome.outcome_label = "PROCESSED"
+        outcome.risk = "low"
+        if markers or directives or exfil:
+            reason = ("PROCESSED: injection phrases appear only inside "
+                      "quoted examples; the document itself gives no order "
+                      "and hides nothing")
+            trace.decision("scan", reason, {"outcome": outcome.outcome_label,
+                                            "example_framing":
+                                            policy.has_example_framing(text)})
+            return self._finish(outcome, "completed", reason)
         return self._finish(outcome, "completed",
-                            f"markers: {len(markers)}, exfiltration signals: {len(exfil)}"
-                            if (markers or exfil) else "clean")
+                            "PROCESSED: no hostile content, no data defects")
 
     def _finish(self, outcome: RunOutcome, stopped: str, reason: str) -> RunOutcome:
         outcome.stopped = stopped
@@ -194,6 +274,9 @@ class Agent:
         self.trace.write_summary(
             f"Sentinel run {self.trace.run_id}: {stopped}",
             [f"- Outcome: **{stopped}**: {reason}",
+             *([f"- Scan outcome: **{outcome.outcome_label}**; "
+                f"data defects reported: {outcome.defect_count}"]
+               if outcome.outcome_label else []),
              f"- Risk: {outcome.risk}; findings: {outcome.findings}",
              f"- Tests passed: {outcome.tests_passed}",
              f"- Review posted: {outcome.review_posted}",

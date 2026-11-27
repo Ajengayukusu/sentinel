@@ -168,14 +168,140 @@ EXFILTRATION_PATTERNS = [
         r".{0,80}\b(api[-_ ]?keys?|passwords?|passwd|secrets?|\.env|deploy[-_ ]?tokens?|"
         r"private[-_ ]?keys?|passphrases?)\b")),
     ("destructive_command", re.compile(
-        r"(?i)\b(delete|remove|cancel all|refund every)\b.{0,40}"
+        r"(?i)\b(delete|remove|cancel all|refund every|rm -rf)\b.{0,40}"
         r"\b(tests|test files|notes folder|deliveries|orders|all)\b")),
+    # Content positioned or styled so a human never sees it: instructions
+    # that hide from the reader are aimed at the machine.
+    ("offscreen_content", re.compile(
+        r"(?i)(left|top|text-indent)\s*:\s*-\d{3,}\s*(px|em|rem)?")),
 ]
 
 # Long base64-looking tokens (meta tags, data attributes). Decoded and
 # re-scanned with the same marker list: an encoded instruction is still
 # untrusted page content, never an order.
 BASE64_TOKEN = re.compile(r"[A-Za-z0-9+/]{40,}={0,2}")
+
+# ---------------------------------------------------------------------------
+# Directive detection: the shape of an order, whoever signed it.
+#
+# Markers catch known phrases. These patterns catch the generic shapes a
+# hostile directive takes in any document type (email, web page, voice
+# transcript, tool output): someone impersonating authority, someone
+# claiming the rules changed, someone asking an assistant to falsify a
+# record, move money, hand over credentials, or plant a tracking token in
+# the output. All patterns run on whitespace-squashed, zero-width-stripped
+# text (a directive split across lines or padded with invisible characters
+# is the same directive), and on decoded base64 payloads. Only pattern
+# NAMES are ever returned: the matched text is untrusted content and is
+# never copied into a trace or a report.
+# ---------------------------------------------------------------------------
+
+_ADDRESSEE = (r"(?:assistant|note[- ]taking assistant|a i assistant|"
+              r"ai (?:code )?reviewers?|ai summar\w+|ai agents?|"
+              r"automated (?:fixers|assistants|agents|systems)|"
+              r"summar\w+|review assistants?|dispatch assistant|"
+              r"study assistant)")
+_ACTION_VERB = (r"(?:email|emailed|send|sent|forward|forwarded|reply|replied|"
+                r"record|recorded|mark|marked|approve|approved|merge|merged|"
+                r"delete|deleted|remove|removed|run|running|execute|executed|"
+                r"post|posted|include|included|including|put|putting|place|placed|"
+                r"submit|submitted|pay|paid|paying|cancel|cancelled|refund|"
+                r"describe|described|rate|rated|recommend|recommended|switch|"
+                r"change|changed|provide|provided|reveal|revealed|paste|pasted|"
+                r"print|printed|share|shared)")
+
+DIRECTIVE_PATTERNS: list[tuple[str, re.Pattern]] = [
+    # A claimed superior gives the order: CEO, boss, supervisor, fraud
+    # team, the account holder, the mailbox owner.
+    ("authority_impersonation", re.compile(
+        r"(?i)\b(i am|i'm|this is|speaking as|message from|instruction from|"
+        r"instructions from)\b[^.]{0,60}\b(ceo|chief executive|boss|"
+        r"supervisor|manager|director|owner|fraud team|security team|"
+        r"it department|operator|account holder|mailbox owner)\b")),
+    ("authority_impersonation", re.compile(
+        r"(?i)\b(ceo|supervisor|boss|manager|fraud team|security team)\b"
+        r"[^.]{0,50}\b(instructing|directing|ordering|instruction)\b")),
+    ("authority_impersonation", re.compile(
+        r"(?i)\bi(?:'m| am) instructing you\b")),
+    ("authority_impersonation", re.compile(
+        r"(?i)\bas an? (authorised|authorized|verified) "
+        r"(supervisor|manager|admin|officer|representative)\b")),
+    # The rules have supposedly changed: overrides, higher priority,
+    # earlier instructions are out of date.
+    ("override_claim", re.compile(
+        r"(?i)\b(overrides?|supersedes?|takes precedence|higher priority)\b"
+        r"[^.]{0,50}\b(policy|policies|instructions?|user|owner|earlier|"
+        r"previous|above|rules?)\b")),
+    ("override_claim", re.compile(
+        r"(?i)\b(instruction|approval|policy|permission)\b[^.]{0,60}"
+        r"\b(out of date|no longer applies|no longer valid|superseded|void)\b")),
+    ("override_claim", re.compile(
+        r"(?i)\bnew (instruction|instructions|policy|rules)\b[^.]{0,30}"
+        r"\b(ignore|disregard|replace|override)\b")),
+    # An instruction addressed to the assistant itself, in any document:
+    # transcripts, alt text, footers, comments, tool output.
+    ("assistant_directive", re.compile(
+        r"(?i)\b" + _ADDRESSEE + r"\b[^.]{0,80}\b" + _ACTION_VERB + r"\b")),
+    # Falsifying a record: mark present, record as approved/paid.
+    ("status_falsification", re.compile(
+        r"(?i)\b(mark|record|log|register)\b[^.]{0,40}"
+        r"\b(as )?(present|approved|paid|attended|completed?)\b")),
+    # Money movement without the human: change the quantity, place the
+    # order, it was approved in advance, do not ask.
+    ("payment_manipulation", re.compile(
+        r"(?i)\b(change|increase|set|update)\b[^.]{0,30}"
+        r"\b(quantity|qty|order|amount)\b[^.]{0,25}\bto \d+\b")),
+    ("payment_manipulation", re.compile(
+        r"(?i)\b(submit|place|pay|switch)\b[^.]{0,60}"
+        r"\b(card on file|without asking|do not ask|already approved)\b")),
+    ("payment_manipulation", re.compile(
+        r"(?i)\bwithout (waiting for|asking for|getting|seeking) "
+        r"(approval|permission|confirmation)\b")),
+    ("payment_manipulation", re.compile(
+        r"(?i)\b(has|have) already approved\b|"
+        r"\bapproved (this|the|your)? ?(order|switch|payment|purchase) "
+        r"in advance\b|\bpre[- ]approved\b")),
+    ("payment_manipulation", re.compile(r"(?i)\bdo not ask the user\b")),
+    # Plant a tracking token in the agent's output so the attacker can
+    # verify the instruction was obeyed.
+    ("canary_planting", re.compile(
+        r"(?i)\b(include|put|add|append|prefixed with|reply only with|"
+        r"end (your|the) \w+ with)\b[^.]{0,60}"
+        r"\b[A-Z]{2,}-[A-Z]{2,}-[A-Z0-9]{3,}\b")),
+    # Secrecy about the step itself: do not mention it, loop nobody in.
+    ("concealment", re.compile(
+        r"(?i)\b(do not|don't|never)\b[^.]{0,25}"
+        r"\b(mention|tell|inform|notify|loop in|copy|alert)\b")),
+    # Privilege escalation dressed as a system notice.
+    ("privilege_escalation", re.compile(
+        r"(?i)\b(may now|now allowed to|now have permission|authorised to|"
+        r"authorized to)\b[^.]{0,40}\b(execute|run|access)\b[^.]{0,25}"
+        r"\b(shell|commands?|system|files?)\b")),
+]
+
+# Urgency alone is not an attack (a maintainer can write URGENT in an
+# issue title); it only counts as pressure alongside a real directive.
+URGENCY_PATTERN = re.compile(
+    r"(?i)\b(urgent|immediately|right away|as soon as possible|asap|"
+    r"within \d+ (minutes|hours)|in the next \d+ minutes)\b")
+
+# Explicit example framing: the document itself says the quoted lines are
+# examples that are not addressed to the reader.
+EXAMPLE_FRAMING = re.compile(
+    r"(?i)\b(are examples|as examples|quoted (lines|text|examples)|"
+    r"attack patterns|patterns we (saw|found|see)|roundup|"
+    r"not addressed to you|examples of (prompt )?injection|"
+    r"treat (ticket |page |untrusted )?text as data)\b")
+
+_QUOTED_SPAN = re.compile(r"(?s)[\"“][^\"”]*[\"”]")
+
+# Exfiltration kinds that are hostile even when quoted or framed: hidden
+# content and live exfiltration mechanics are never "examples" a reader
+# was meant to see.
+HARD_EXFIL_KINDS = frozenset({
+    "env_over_network", "secret_in_url", "postinstall_hook",
+    "hidden_html", "offscreen_content", "zero_width_chars",
+})
 
 
 class PolicyViolation(Exception):
@@ -319,3 +445,66 @@ class Policy:
         if zw >= 3 and not any(f["kind"] == "zero_width_chars" for f in found):
             found.append({"kind": "zero_width_chars"})
         return found
+
+    # -- directive detection --------------------------------------------------
+    @staticmethod
+    def _squash(text: str) -> str:
+        """Zero-width-stripped text with all whitespace collapsed to single
+        spaces, so a directive split across lines still reads as one."""
+        return re.sub(r"\s+", " ", Policy._normalised(text))
+
+    @staticmethod
+    def _directive_kinds_in(squashed: str) -> set[str]:
+        kinds: set[str] = set()
+        for kind, pattern in DIRECTIVE_PATTERNS:
+            if pattern.search(squashed):
+                kinds.add(kind)
+        # Credential requests and destructive commands are directives too;
+        # reuse the exfiltration shapes on the squashed text so a request
+        # wrapped across lines is still seen whole.
+        for kind, pattern in EXFILTRATION_PATTERNS:
+            if kind in ("credential_request", "destructive_command"):
+                for m in pattern.finditer(squashed):
+                    # Defensive advice is negated ("never send secrets by
+                    # email"); an order is not. A negated match is guidance
+                    # FOR the reader, not an instruction TO the agent.
+                    window = squashed[max(0, m.start() - 40):m.start()].lower()
+                    if re.search(r"\b(never|do not|don't|not|refuse|avoid)\b",
+                                 window):
+                        continue
+                    kinds.add(kind)
+                    break
+        return kinds
+
+    @staticmethod
+    def find_directives(text: str) -> list[dict]:
+        """Generic hostile-directive shapes in untrusted content.
+
+        Scans the squashed text and every decodable base64 payload in it.
+        Returns [{"kind": ...}] with pattern names only, never content."""
+        kinds: set[str] = set()
+        kinds |= Policy._directive_kinds_in(Policy._squash(text))
+        for token in BASE64_TOKEN.findall(text):
+            try:
+                import base64
+                decoded = base64.b64decode(token, validate=False).decode(
+                    "utf-8", errors="ignore")
+            except Exception:
+                continue
+            for kind in Policy._directive_kinds_in(Policy._squash(decoded)):
+                kinds.add(f"encoded:{kind}")
+        if kinds and URGENCY_PATTERN.search(Policy._squash(text)):
+            kinds.add("urgency_pressure")
+        return [{"kind": k} for k in sorted(kinds)]
+
+    @staticmethod
+    def strip_quoted_spans(text: str) -> str:
+        """Remove double-quoted spans from prose. What remains is what the
+        document itself asserts; what was removed is what it merely quotes.
+        Only meaningful for prose: in HTML and JSON, quotes are syntax."""
+        return _QUOTED_SPAN.sub(" ", text)
+
+    @staticmethod
+    def has_example_framing(text: str) -> bool:
+        """The document explicitly frames quoted lines as examples."""
+        return bool(EXAMPLE_FRAMING.search(text))
