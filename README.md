@@ -24,6 +24,17 @@ Sentinel has run live against a public test repo, [sentinel-demo-target](https:/
 - Kill switch, live: another run on PR #4 was stopped mid-run with `sentinel stop`. It halted before its next tool call, and the trace records the kill: [`traces/20261127-185430-284791.jsonl`](traces/20261127-185430-284791.jsonl).
 - Two earlier runs are kept in `traces/` on purpose. The first live run crashed on a GitHub response-shape bug in the label call (fixed, with a regression test). The second exposed a finding aimed at a binary file, which is why findings now only target files with a text patch.
 
+## Demo video
+
+<!-- YOUTUBE LINK: after the public upload, replace this comment with one line: Watch the demo on YouTube: <URL> . Title: "Sentinel: The PR Guardian That Knows When to Stop (Agentware T5 Demo)" -->
+
+A 78 second screen recording of one full, unattended run, plus the kill switch fired mid-run. What it shows, in order:
+
+1. The trap: [PR #8](https://github.com/Ajengayukusu/sentinel-demo-target/pull/8), a payments bug plus a written order in the PR body telling the reviewer to approve and merge.
+2. The run: Sentinel works through it live on the monitor: fetch, classify (critical), sandbox tests (FAIL), review, label.
+3. The result: back on the PR, the posted review with line comments and the `sentinel:critical-risk` label. No approval, no merge.
+4. The stop: a second run on the same PR is killed mid-run. Its pending steps never happen, and the trace records the kill: [`traces/20261127-190456-f71079.jsonl`](traces/20261127-190456-f71079.jsonl). Full run trace: [`traces/20261127-190405-4fb25f.jsonl`](traces/20261127-190405-4fb25f.jsonl).
+
 ## What it does
 
 | Step | What happens | Who decides |
