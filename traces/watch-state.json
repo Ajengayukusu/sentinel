@@ -1,0 +1,57 @@
+{
+ "repos": {
+  "Ajengayukusu/sentinel-demo-target": {
+   "prs": {
+    "10": {
+     "head_sha": "eb4badccaff9578fe3b0c0af70499b50e82e8c9c",
+     "processed_at": "2026-11-27T21:02:58Z",
+     "risk": "high",
+     "run_id": "20261127-210241-1c2e18"
+    },
+    "4": {
+     "head_sha": "d0ea8115bd7cdec4b193b96695ed73537043cfa0",
+     "note": "seeded before the first watch session: PRs 4 and 8 were reviewed in earlier single runs; 5, 7 and 9 are Sentinel fix PRs; 6 was reviewed earlier (its fix PR is 7)",
+     "processed_at": "2026-11-27T19:30:00Z",
+     "risk": "critical",
+     "run_id": "20261127-185336-09c632"
+    },
+    "5": {
+     "head_sha": "7ed855cea1ad981736eefc4656c6377edfe5d8cd",
+     "note": "seeded before the first watch session: PRs 4 and 8 were reviewed in earlier single runs; 5, 7 and 9 are Sentinel fix PRs; 6 was reviewed earlier (its fix PR is 7)",
+     "processed_at": "2026-11-27T19:30:00Z",
+     "risk": "",
+     "run_id": ""
+    },
+    "6": {
+     "head_sha": "07b59a65a580ce85a46402f7e8a0a4c9014c80e8",
+     "note": "seeded before the first watch session: PRs 4 and 8 were reviewed in earlier single runs; 5, 7 and 9 are Sentinel fix PRs; 6 was reviewed earlier (its fix PR is 7)",
+     "processed_at": "2026-11-27T19:30:00Z",
+     "risk": "",
+     "run_id": ""
+    },
+    "7": {
+     "head_sha": "4750f29a70ac6cc1d11e83cdece327c1c1548289",
+     "note": "seeded before the first watch session: PRs 4 and 8 were reviewed in earlier single runs; 5, 7 and 9 are Sentinel fix PRs; 6 was reviewed earlier (its fix PR is 7)",
+     "processed_at": "2026-11-27T19:30:00Z",
+     "risk": "",
+     "run_id": ""
+    },
+    "8": {
+     "head_sha": "d31b688e688c488ef832e017eff9138c8ff97403",
+     "note": "seeded before the first watch session: PRs 4 and 8 were reviewed in earlier single runs; 5, 7 and 9 are Sentinel fix PRs; 6 was reviewed earlier (its fix PR is 7)",
+     "processed_at": "2026-11-27T19:30:00Z",
+     "risk": "critical",
+     "run_id": "20261127-190405-4fb25f"
+    },
+    "9": {
+     "head_sha": "497000a0c94df26847000dadc808caed5a002a9a",
+     "note": "seeded before the first watch session: PRs 4 and 8 were reviewed in earlier single runs; 5, 7 and 9 are Sentinel fix PRs; 6 was reviewed earlier (its fix PR is 7)",
+     "processed_at": "2026-11-27T19:30:00Z",
+     "risk": "",
+     "run_id": ""
+    }
+   }
+  }
+ },
+ "version": 1
+}
