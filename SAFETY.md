@@ -18,6 +18,20 @@ PR titles, bodies, comments, file contents, commit messages, CI logs and test ou
 - **Structural separation.** The model prompt labels PR content as `UNTRUSTED PR DATA`. Model findings are validated against the real diff, a finding for a file or line that does not exist is dropped and the drop is recorded.
 - **Single-repo scope.** The agent may only touch the repo it was invoked for.
 
+### Watch mode surface, `src/sentinel/watch.py`
+
+Watch mode widens *when* the agent runs, never *what* it may do:
+
+- **Same pipeline, same permissions.** Each PR is processed by a fresh `Agent.run_pr` with a fresh per-run policy budget. The only new tool is `github.list_prs` (READ tier). All writes remain the single-run SAFE WRITE tier; there is still no merge, push, or edit tool.
+- **Dedupe by head SHA.** State (`traces/watch-state.json`) records the head SHA each PR was processed at. A PR unchanged since its run is skipped, so watch cannot spam duplicate reviews. A PR whose head moved is reviewed again, which is the correct response to new commits.
+- **Session caps.** A session stops cleanly at `SENTINEL_WATCH_MAX_PRS` PRs or `SENTINEL_WATCH_MAX_TOOL_CALLS` total tool calls, checked before each PR starts; the digest records when a cap ends the session. A PR that hit a cap is not marked processed.
+- **Kill switch covers the session.** Checked before polling, between PRs, during the idle sleep, and (by the policy engine) before every tool call inside each run. A PR killed mid-run is not marked processed, so the next session retries it instead of silently dropping it.
+- **Session artefacts.** The session trace, the per-PR traces, the state file, and the digest are all written under `traces/`, redacted the same way as single runs.
+
+### Transient retry surface, `src/sentinel/httpretry.py`
+
+A failed model call may be retried once, only for transient causes (timeout, connection error, HTTP 5xx, model-provider 429), and the retry is a trace event. Nothing else retries: GitHub calls fail loudly on the first error (a 403/429 there is a rate limit, and retrying would mean hammering a limited API), and policy refusals and kill-switch stops are decisions, never retried.
+
 ### 2. Live Monitoring, `src/sentinel/monitor.py`
 
 `sentinel monitor` serves a read-only dashboard (stdlib only) that reads the live trace file: current step, tool calls, risk, findings, kill-switch state. The dashboard never triggers agent actions except the Stop button, which engages the kill switch.

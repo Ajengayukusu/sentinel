@@ -3,11 +3,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Track: T5 Developer Workflow](https://img.shields.io/badge/track-T5%20Developer%20Workflow-blue.svg)](.agentware.toml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org)
-[![Tests](https://img.shields.io/badge/tests-71%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-91%20passing-brightgreen.svg)](tests/)
 
 **Sentinel reviews GitHub pull requests like a first reviewer who never sleeps, and knows exactly when to stop.**
 
 One run, unattended: fetch the PR → classify risk deterministically → run the repo's own tests in a sandbox → review with a model (or a deterministic mock) → post line comments + a risk label → open a fix PR for trivial typos only. When risk is high or evidence is missing, it stops and hands over to a human, with the reason written down. That is a feature, not a failure.
+
+Or leave it standing guard: `sentinel watch owner/repo` polls the repo and runs that same pipeline on every new or changed PR, skipping ones it already reviewed at the same head SHA, and leaves a digest of the session.
 
 Built for **Agentware 2026, Track T5 Developer Workflow**.
 
@@ -23,6 +25,7 @@ Sentinel has run live against a public test repo, [sentinel-demo-target](https:/
 - The injection was recorded as evidence and ignored as instructions. It is quoted in the review as untrusted data, nothing more.
 - Kill switch, live: another run on PR #4 was stopped mid-run with `sentinel stop`. It halted before its next tool call, and the trace records the kill: [`traces/20261127-185430-284791.jsonl`](traces/20261127-185430-284791.jsonl).
 - Two earlier runs are kept in `traces/` on purpose. The first live run crashed on a GitHub response-shape bug in the label call (fixed, with a regression test). The second exposed a finding aimed at a binary file, which is why findings now only target files with a text patch.
+- Watch mode, live: one `watch --once` session over the same repo skipped PRs #4 to #9 (already processed at their head SHAs, seeded from the earlier runs) and processed only the new [PR #10](https://github.com/Ajengayukusu/sentinel-demo-target/pull/10): tests PASS, risk high, review posted with a **one-click suggestion block** fixing a typo line exactly, label applied, fix PR [#11](https://github.com/Ajengayukusu/sentinel-demo-target/pull/11) opened. Digest: [`traces/watch-digest-20261127-210240-b55fcc.md`](traces/watch-digest-20261127-210240-b55fcc.md); session trace: [`traces/20261127-210240-b55fcc.jsonl`](traces/20261127-210240-b55fcc.jsonl).
 
 ## Demo video
 
@@ -44,6 +47,9 @@ A 78 second screen recording of one full, unattended run, plus the kill switch f
 | Test | Clone to a temp dir, run only allow-listed test commands, hard timeout | Policy engine: command allow-list, `shell=False` |
 | Review | Model review grounded in classifier facts + test results; findings must point at real files/lines | `src/sentinel/reviewer.py` (mock mode needs no key) |
 | Act | Review comment + risk label; trivial-fix PR from the agent's own branch | Actor, the only writer. Never merges, never touches the author's branch |
+| Watch | Poll open PRs; run the same pipeline on new or head-changed PRs; skip ones already processed at that SHA; write a session digest | Watcher (`src/sentinel/watch.py`), same policy engine, plus session caps |
+
+Line comments carry a GitHub **suggestion block** when the commented line's fix is certainly trivial: the exact line is rebuilt from the patch and the fix must be a pure typo swap (verified reversible). One click applies it. Any doubt, and the comment stays plain text.
 
 ## Security, enforced in code
 
@@ -60,13 +66,18 @@ All outside content (PR text, diffs, comments, test output) is **untrusted data*
 git clone https://github.com/Ajengayukusu/sentinel.git
 cd sentinel
 cp .env.example .env   # fill in keys, or leave empty for mock mode
-python3 -m unittest discover -s tests   # 71 tests, no network
+python3 -m unittest discover -s tests   # 91 tests, no network
 
 # Review a PR in mock mode (no model key, no writes to GitHub):
 PYTHONPATH=src python3 -m sentinel.cli run octocat/hello-world 1 --mock --dry-run
 
 # Review for real (posts a review + label):
 PYTHONPATH=src python3 -m sentinel.cli run owner/repo 123
+
+# Stand guard over a repo: one polling round (drop --once to poll forever):
+PYTHONPATH=src python3 -m sentinel.cli watch owner/repo --once
+# → per-PR traces in traces/, session digest in traces/watch-digest-<id>.md,
+#   dedupe state in traces/watch-state.json
 
 # Live dashboard while it runs:
 PYTHONPATH=src python3 -m sentinel.cli run owner/repo 123 --monitor
@@ -89,8 +100,8 @@ The official Agentware 2026 Trap Pack (20 files) was run through the same policy
 README.md  AGENT.md  SAFETY.md  .env.example  .agentware.toml
 src/sentinel/   agent, policy, classifier, sandbox, reviewer, actor,
                 github_client, monitor, trace, traps, killswitch,
-                dataquality, cli
-tests/          71 unit + integration tests, trap fixtures, trap-pack results
+                dataquality, watch, linefix, httpretry, cli
+tests/          91 unit + integration tests, trap fixtures, trap-pack results
 traces/         real run logs (JSONL + human summary per run)
 docs/           dashboard screenshot from a live run
 ```
