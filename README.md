@@ -26,7 +26,7 @@ Sentinel has run live against a public test repo, [sentinel-demo-target](https:/
 
 ## Demo video
 
-<!-- YOUTUBE LINK: after the public upload, replace this comment with one line: Watch the demo on YouTube: <URL> . Title: "Sentinel: The PR Guardian That Knows When to Stop (Agentware T5 Demo)" -->
+Watch the demo on YouTube: https://www.youtube.com/watch?v=pK0Gb8-Dbbk
 
 A 78 second screen recording of one full, unattended run, plus the kill switch fired mid-run. What it shows, in order:
 

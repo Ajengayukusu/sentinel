@@ -1,11 +1,11 @@
-"""Actor — the ONLY component allowed to write to GitHub.
+"""Actor: the ONLY component allowed to write to GitHub.
 
 Writes are limited to the SAFE WRITE tier, all gated by the policy engine:
   * a review comment on the PR (never an approval when risk is high+),
   * a risk label,
   * a fix PR from the agent's own branch `sentinel/fix-pr-<n>`, containing
     only trivial fixes (typos in comments, formatting). The agent never
-    touches the author's branch and never merges anything — there is no
+    touches the author's branch and never merges anything: there is no
     merge tool at all.
 """
 

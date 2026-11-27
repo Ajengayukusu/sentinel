@@ -1,8 +1,8 @@
-"""Agent loop — the autonomous run: fetch -> classify -> test -> review -> act.
+"""Agent loop: the autonomous run: fetch -> classify -> test -> review -> act.
 
 One run = one PR. Every step is gated by the policy engine and written to
 the trace. Failure modes are explicit and honest: when evidence is missing
-or risk is too high, the agent stops and hands over to a human — that is a
+or risk is too high, the agent stops and hands over to a human: that is a
 feature, not a failure.
 """
 
@@ -76,7 +76,7 @@ class Agent:
             trace.tool_result("fetch", "github.get_diff",
                               f"diff {len(diff)} chars, {len(files)} files")
 
-            # 2. Secrets in the diff halt the run — reported, never re-posted.
+            # 2. Secrets in the diff halt the run: reported, never re-posted.
             secrets = policy.scan_for_secrets(diff)
             if secrets:
                 trace.refusal("guard", "secret-like value found in diff; run halted",

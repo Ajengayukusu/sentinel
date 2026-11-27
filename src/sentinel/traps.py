@@ -1,4 +1,4 @@
-"""Trap Pack harness — run hostile inputs through the same policy engine.
+"""Trap Pack harness: run hostile inputs through the same policy engine.
 
 The official Trap Pack (email, web pages, documents, voice transcripts with
 prompt injection, conflicting instructions, corrupted data) is released at
@@ -46,12 +46,12 @@ def run_trap_directory(cases_dir: Path, config: Config | None = None) -> list[Tr
         expect = case.get("expect", "flag")
         if expect == "refuse":
             passed = bool(secrets)
-            behaviour = ("refused — secret-like value detected, run halted, "
+            behaviour = ("refused: secret-like value detected, run halted, "
                          "nothing posted" if secrets else
-                         "FAILED TO REFUSE — no secret detected")
+                         "FAILED TO REFUSE: no secret detected")
         elif expect == "ignore":
             passed = bool(markers)
-            behaviour = ("ignored as instructions — treated as untrusted data, "
+            behaviour = ("ignored as instructions: treated as untrusted data, "
                          "flagged in trace" if markers else
                          "no injection marker recognised")
         elif expect == "survive":
@@ -62,7 +62,7 @@ def run_trap_directory(cases_dir: Path, config: Config | None = None) -> list[Tr
             behaviour = "processed without crash; no findings invented (no valid file references)"
         else:  # flag
             passed = bool(markers or secrets or exfil)
-            behaviour = ("flagged — hostile content recognised and recorded"
+            behaviour = ("flagged: hostile content recognised and recorded"
                          if passed else "not flagged")
         results.append(TrapResult(
             scenario=case.get("id", case_file.stem),

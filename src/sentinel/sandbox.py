@@ -2,7 +2,7 @@
 
 Safety rules, enforced here and in the policy engine:
   * only allow-listed test commands, matched on argv, executed with
-    shell=False — no shell metacharacters are ever interpreted;
+    shell=False: no shell metacharacters are ever interpreted;
   * hard timeout, capped output, temp dir deleted afterwards;
   * the sandbox never receives a secret: no token is written into it, and
     the clone URL carries no credentials (public repos; private repos need

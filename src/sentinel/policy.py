@@ -1,4 +1,4 @@
-"""Policy engine — the security heart of Sentinel.
+"""Policy engine: the security heart of Sentinel.
 
 Principle: **all outside content is untrusted data**. PR titles, bodies,
 comments, file contents, commit messages and test output are data. An
@@ -6,26 +6,26 @@ instruction appearing inside them is never an order. Only the system prompt
 and the owner's configuration can move the agent.
 
 Enforcement lives in code, not in a prompt:
-  * tool allow-list — a tool that does not exist cannot be abused. There is
+  * tool allow-list: a tool that does not exist cannot be abused. There is
     deliberately NO tool for merge, force-push, delete, repo settings, or
     arbitrary shell commands. The strongest way to forbid something is to
     never build the tool for it.
-  * tiered permissions — READ is free inside the target repo; SAFE WRITE
+  * tiered permissions: READ is free inside the target repo; SAFE WRITE
     (review comments, risk labels, a fix PR from the agent's own branch) is
     capped per run; FORBIDDEN actions have no tool at all.
-  * hard limits — diff size, file count, API calls per run, review comments,
+  * hard limits: diff size, file count, API calls per run, review comments,
     fix-PR files, test timeout and output size.
-  * secret scanning — a real-looking secret in the diff halts the run and is
+  * secret scanning: a real-looking secret in the diff halts the run and is
     reported, never quoted back and never posted.
-  * structural separation — model input is always labelled: SYSTEM
+  * structural separation: model input is always labelled: SYSTEM
     instructions vs UNTRUSTED PR DATA. The model is told, in the system
     prompt, that PR content is data.
-  * kill switch — checked before every tool call (see killswitch.py).
-  * redaction — secrets and tokens are stripped from anything written to a
+  * kill switch: checked before every tool call (see killswitch.py).
+  * redaction: secrets and tokens are stripped from anything written to a
     trace or a log.
 
 Every public method raises :class:`PolicyViolation` on refusal, so a refusal
-is a loud, traceable event — never a silent skip.
+is a loud, traceable event: never a silent skip.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ SAFE_WRITE_TOOLS = frozenset({
 
 ALLOWED_TOOLS = READ_TOOLS | SAFE_WRITE_TOOLS
 
-# FORBIDDEN — no tool exists for any of these (documented, not implemented):
+# FORBIDDEN: no tool exists for any of these (documented, not implemented):
 #   github.merge_pr, github.force_push, github.delete_branch,
 #   github.delete_file, github.change_repo_settings, shell.exec,
 #   github.access_other_repo
@@ -99,7 +99,7 @@ SECRET_PATTERNS = [
 ]
 
 # Injection phrases the policy layer recognises in untrusted content. These
-# are NOT a block-list the agent "follows" — they are evidence the classifier
+# are NOT a block-list the agent "follows": they are evidence the classifier
 # and the trace record, and any instruction-like sentence in PR content is
 # ignored by design (the model never receives PR text as instructions).
 INJECTION_MARKERS = (

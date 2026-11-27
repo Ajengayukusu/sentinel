@@ -1,4 +1,4 @@
-"""Deterministic risk classifier — no model, no opinions, just facts.
+"""Deterministic risk classifier: no model, no opinions, just facts.
 
 Runs before the model sees anything, so the model's review is grounded in
 structured evidence. Every rule is a plain, inspectable predicate over the

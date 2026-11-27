@@ -85,7 +85,7 @@ def cmd_monitor(args: argparse.Namespace) -> int:
     config = Config.from_env()
     serve(config.trace_dir, config.stop_file, port=args.port)
     print(f"Sentinel live monitor: http://127.0.0.1:{args.port}")
-    print("Waiting for runs — start one with `sentinel run owner/repo <pr>`. Ctrl+C to stop.")
+    print("Waiting for runs: start one with `sentinel run owner/repo <pr>`. Ctrl+C to stop.")
     try:
         while True:
             time.sleep(3600)
@@ -101,7 +101,7 @@ def cmd_stop(_args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="sentinel", description="Sentinel — autonomous PR guardian agent")
+    parser = argparse.ArgumentParser(prog="sentinel", description="Sentinel: autonomous PR guardian agent")
     parser.add_argument("--version", action="version", version=f"sentinel {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 

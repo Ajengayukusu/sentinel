@@ -1,9 +1,9 @@
-"""Live monitoring dashboard — the public face of Sentinel.
+"""Live monitoring dashboard: the public face of Sentinel.
 
 A read-only status page served locally (stdlib http.server, no deps) that
 shows the running run straight from the trace file: current step, tool
 calls, risk findings, cost, and the kill-switch state. Dark, dense,
-Linear/Vercel-grade styling; every line on screen is real information —
+Linear/Vercel-grade styling; every line on screen is real information
 no filler text.
 
 Endpoints:
