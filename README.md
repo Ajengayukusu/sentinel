@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Track: T5 Developer Workflow](https://img.shields.io/badge/track-T5%20Developer%20Workflow-blue.svg)](.agentware.toml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org)
-[![Tests](https://img.shields.io/badge/tests-42%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-71%20passing-brightgreen.svg)](tests/)
 
 **Sentinel reviews GitHub pull requests like a first reviewer who never sleeps, and knows exactly when to stop.**
 
