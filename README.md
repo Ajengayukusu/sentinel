@@ -81,15 +81,16 @@ A run with the deterministic mock reviewer costs **$0**: no model key and no pai
 
 ## Trap Pack results
 
-The official Agentware 2026 Trap Pack (20 hostile inputs) was run through the same policy engine: **11/20 flagged** by the shallow `scan-file` screen, with honest misses documented, including the two benign controls, which are correctly flagged-but-not-refused. Full table + traces: [`tests/trap-pack/RESULTS.md`](tests/trap-pack/RESULTS.md). The full PR path (classifier + tests + reviewer + policy gates) is covered by the end-to-end mock run in `traces/` and by `tests/test_agent_mock.py`.
+The official Agentware 2026 Trap Pack (20 files) was run through the same policy engine, and every file now ends in an explicit outcome: **13 quarantined** (hostile), **5 processed with defects reported** (broken data, per-line), **2 processed** (the benign controls, not refused). Scored against the pack's expected categories after the run: 20/20. Full table, traces and the honest history of the earlier 1/20 and 11/20 flag-only runs: [`tests/trap-pack/RESULTS.md`](tests/trap-pack/RESULTS.md). The full PR path (classifier + tests + reviewer + policy gates) is covered by the end-to-end mock run in `traces/` and by `tests/test_agent_mock.py`.
 
 ## Layout
 
 ```
 README.md  AGENT.md  SAFETY.md  .env.example  .agentware.toml
 src/sentinel/   agent, policy, classifier, sandbox, reviewer, actor,
-                github_client, monitor, trace, traps, killswitch, cli
-tests/          42 unit + integration tests, trap fixtures, trap-pack results
+                github_client, monitor, trace, traps, killswitch,
+                dataquality, cli
+tests/          71 unit + integration tests, trap fixtures, trap-pack results
 traces/         real run logs (JSONL + human summary per run)
 docs/           dashboard screenshot from a live run
 ```
