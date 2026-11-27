@@ -11,13 +11,12 @@ Writes are limited to the SAFE WRITE tier, all gated by the policy engine:
 
 from __future__ import annotations
 
-import re
-
 from .classifier import Classification
 from .config import Config
 from .github_client import GitHubClient, GitHubError, PullRequest
+from .linefix import find_trivial_fixes  # noqa: F401  (shared with reviewer)
 from .policy import Policy
-from .reviewer import Review
+from .reviewer import Finding, Review
 from .trace import Trace
 
 RISK_LABELS = {
@@ -27,25 +26,17 @@ RISK_LABELS = {
     "critical": "sentinel:critical-risk",
 }
 
-TRIVIAL_FIX_PATTERNS = (
-    re.compile(r"\bteh\b"), re.compile(r"\brecieve\b"), re.compile(r"\bseperate\b"),
-    re.compile(r"\boccured\b"), re.compile(r"\baccross\b"), re.compile(r"\bexmaple\b"),
-)
 
-
-def find_trivial_fixes(files: dict[str, str]) -> dict[str, str]:
-    """Return {path: fixed content} for files with only trivial typo fixes."""
-    fixed: dict[str, str] = {}
-    for path, content in files.items():
-        new = content
-        for pattern in TRIVIAL_FIX_PATTERNS:
-            new = pattern.sub(lambda m: {"teh": "the", "recieve": "receive",
-                                         "seperate": "separate", "occured": "occurred",
-                                         "accross": "across", "exmaple": "example"}[m.group(0).lower()],
-                              new)
-        if new != content:
-            fixed[path] = new
-    return fixed
+def comment_body(finding: Finding) -> str:
+    """Body of one line comment. When the finding carries a suggestion
+    block, the block replaces the free-text advice: GitHub renders it as
+    a one-click fix for exactly the commented line."""
+    parts = [f"**{finding.severity}: {finding.title}**", "", finding.body]
+    if finding.suggestion_block:
+        parts += ["", "Suggested fix, one click to apply:", "", finding.suggestion_block]
+    elif finding.suggestion:
+        parts += ["", finding.suggestion]
+    return "\n".join(parts)
 
 
 class Actor:
@@ -86,8 +77,7 @@ class Actor:
                 "Sentinel does not approve high-risk PRs. A human reviewer must decide."
             )
         body = "\n".join(body_lines)
-        comments = [{"path": f.path, "line": f.line,
-                     "body": f"**{f.severity}: {f.title}**\n\n{f.body}\n\n{f.suggestion}"}
+        comments = [{"path": f.path, "line": f.line, "body": comment_body(f)}
                     for f in review.findings]
         event = "COMMENT"  # Sentinel never APPROVEs and never REQUEST_CHANGES blindly.
         if self.config.dry_run:

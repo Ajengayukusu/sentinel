@@ -54,7 +54,7 @@ class Agent:
         )
         self.trace = Trace(trace_dir=config.trace_dir)
         self.client = GitHubClient(config, self.policy)
-        self.reviewer = Reviewer(config, self.policy)
+        self.reviewer = Reviewer(config, self.policy, trace=self.trace)
         self.sandbox = Sandbox(self.policy)
 
     # -- main entry ----------------------------------------------------------

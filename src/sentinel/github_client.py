@@ -18,7 +18,16 @@ from .policy import Policy
 
 
 class GitHubError(Exception):
-    """A GitHub API call failed (network, auth, rate limit, not found)."""
+    """A GitHub API call failed (network, auth, rate limit, not found).
+
+    `status` carries the HTTP status when there is one (None for a
+    network-level failure). Callers must not retry on it: a GitHub 403
+    or 429 is a rate limit and fails the run loudly, by design.
+    """
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 @dataclass
@@ -38,6 +47,18 @@ class PullRequest:
     changed_files: int
     mergeable: bool | None
     labels: list[str]
+
+
+@dataclass
+class OpenPR:
+    """One open PR as the watch loop sees it: identity + head SHA."""
+
+    number: int
+    title: str
+    head_sha: str
+    head_ref: str
+    html_url: str
+    author: str
 
 
 @dataclass
@@ -74,7 +95,8 @@ class GitHubClient:
                 return json.loads(raw.decode("utf-8")) if raw else {}
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")[:500]
-            raise GitHubError(f"GitHub {method} {path} -> HTTP {exc.code}: {detail}") from exc
+            raise GitHubError(f"GitHub {method} {path} -> HTTP {exc.code}: {detail}",
+                              status=exc.code) from exc
         except urllib.error.URLError as exc:
             raise GitHubError(f"GitHub {method} {path} unreachable: {exc.reason}") from exc
 
@@ -102,6 +124,30 @@ class GitHubClient:
             mergeable=raw.get("mergeable"),
             labels=[lb["name"] for lb in raw.get("labels") or []],
         )
+
+    def list_open_prs(self, owner: str, repo: str) -> list[OpenPR]:
+        """All open PRs of the repo, oldest first (watch mode polling)."""
+        self.policy.check_tool("github.list_prs")
+        prs: list[OpenPR] = []
+        page = 1
+        while True:
+            raw = self._get(f"/repos/{owner}/{repo}/pulls?state=open&per_page=100&page={page}")
+            assert isinstance(raw, list)
+            if not raw:
+                break
+            for item in raw:
+                prs.append(OpenPR(
+                    number=int(item["number"]), title=item.get("title") or "",
+                    head_sha=(item.get("head") or {}).get("sha") or "",
+                    head_ref=(item.get("head") or {}).get("ref") or "",
+                    html_url=item.get("html_url") or "",
+                    author=(item.get("user") or {}).get("login") or "",
+                ))
+            if len(raw) < 100:
+                break
+            page += 1
+        prs.sort(key=lambda p: p.number)
+        return prs
 
     def list_files(self, owner: str, repo: str, number: int) -> list[PRFile]:
         self.policy.check_tool("github.list_files")

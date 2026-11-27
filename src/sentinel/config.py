@@ -11,6 +11,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+
+
 def load_dotenv(path: Path | None = None) -> None:
     """Load KEY=VALUE lines from a .env file into os.environ (no overwrite)."""
     target = path or Path.cwd() / ".env"
@@ -45,6 +52,10 @@ class Config:
     max_fix_files: int = 5
     test_timeout_s: int = 300
     test_output_chars: int = 200_000
+    # Watch mode session limits (enforced by the watcher + policy engine).
+    watch_max_prs_per_session: int = 10
+    watch_max_tool_calls_per_session: int = 400
+    watch_interval_s: int = 60
     # Behaviour switches.
     mock: bool = False          # deterministic mock reviewer, no model calls
     dry_run: bool = False       # fetch + analyse, but never write to GitHub
@@ -62,6 +73,9 @@ class Config:
             model_api_key=os.environ.get("MODEL_API_KEY", ""),
             model_api_base=os.environ.get("MODEL_API_BASE", "https://api.openai.com/v1"),
             model_name=os.environ.get("MODEL_NAME", "gpt-4o-mini"),
+            watch_max_prs_per_session=_env_int("SENTINEL_WATCH_MAX_PRS", 10),
+            watch_max_tool_calls_per_session=_env_int("SENTINEL_WATCH_MAX_TOOL_CALLS", 400),
+            watch_interval_s=_env_int("SENTINEL_WATCH_INTERVAL_S", 60),
             mock=os.environ.get("SENTINEL_MOCK", "").lower() in ("1", "true", "yes"),
             dry_run=os.environ.get("SENTINEL_DRY_RUN", "").lower() in ("1", "true", "yes"),
         )
@@ -83,4 +97,6 @@ class Config:
             "max_api_calls": self.max_api_calls,
             "test_timeout_s": self.test_timeout_s,
             "dry_run": self.dry_run,
+            "watch_max_prs_per_session": self.watch_max_prs_per_session,
+            "watch_max_tool_calls_per_session": self.watch_max_tool_calls_per_session,
         }

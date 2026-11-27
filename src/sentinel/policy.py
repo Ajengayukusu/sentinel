@@ -41,6 +41,7 @@ from . import killswitch
 
 READ_TOOLS = frozenset({
     "github.get_pr",
+    "github.list_prs",
     "github.get_diff",
     "github.get_file",
     "github.list_files",

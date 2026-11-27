@@ -16,15 +16,21 @@ policy engine and the actor, never by model output.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
-import urllib.request
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
+from .linefix import certain_line_fix
 from .classifier import Classification
 from .config import Config
 from .github_client import PRFile
+from .httpretry import post_json_with_retry
 from .policy import Policy
 from .sandbox import TestResult
+
+if TYPE_CHECKING:
+    from .trace import Trace
 
 SYSTEM_PROMPT = """You are Sentinel, a code reviewer for GitHub pull requests.
 
@@ -56,6 +62,11 @@ class Finding:
     title: str
     body: str
     suggestion: str = ""
+    # A complete GitHub suggestion block (```suggestion ... ```) when the
+    # commented line has a certainly-trivial fix, else empty. The block
+    # replaces the exact commented line, so a maintainer can apply the
+    # fix with one click.
+    suggestion_block: str = ""
 
 
 @dataclass
@@ -92,6 +103,48 @@ def _validate_findings(raw_findings: list[dict], files: list[PRFile]) -> Review:
             suggestion=str(item.get("suggestion") or "")[:1000],
         ))
     return review
+
+
+def line_text_at(files: list[PRFile], filename: str, target_line: int) -> str | None:
+    """Reconstruct the new-file text of one line from a file's patch.
+
+    Returns None when the line cannot be reconstructed with certainty
+    (no patch, line inside a deleted block, past the last hunk). A
+    suggestion block may only be built on a line this function returns:
+    GitHub applies the block as a replacement of exactly that line.
+    """
+    patch = next((f.patch for f in files if f.filename == filename), "")
+    if not patch:
+        return None
+    new_line: int | None = None
+    for pline in patch.splitlines():
+        if pline.startswith("@@"):
+            m = re.search(r"\+(\d+)", pline)
+            new_line = int(m.group(1)) if m else None
+            continue
+        if new_line is None:
+            continue
+        if pline.startswith("-") and not pline.startswith("---"):
+            continue  # deleted line: occupies no new-file line number
+        if pline.startswith("+") or pline.startswith(" "):
+            if new_line == target_line:
+                return pline[1:]
+            new_line += 1
+    return None
+
+
+def _attach_suggestion_blocks(review: Review, files: list[PRFile]) -> None:
+    """Attach a one-click suggestion block to findings whose commented
+    line has a certainly-trivial fix (typo-only, exactly reversible).
+    Any doubt at all (line not reconstructable, fix not purely a typo
+    swap) leaves the finding a plain comment."""
+    for finding in review.findings:
+        text = line_text_at(files, finding.path, finding.line)
+        if text is None:
+            continue
+        fixed = certain_line_fix(text)
+        if fixed is not None:
+            finding.suggestion_block = f"```suggestion\n{fixed}\n```"
 
 
 def _first_added_line(files: list[PRFile], filename: str) -> int:
@@ -170,13 +223,15 @@ def mock_review(classification: Classification, test: TestResult | None,
     else:
         review.summary = (f"{len(review.findings)} finding(s) from deterministic checks; "
                           f"overall risk {review.risk}. Human review recommended.")
+    _attach_suggestion_blocks(review, files)
     return review
 
 
 class Reviewer:
-    def __init__(self, config: Config, policy: Policy):
+    def __init__(self, config: Config, policy: Policy, trace: "Trace | None" = None):
         self.config = config
         self.policy = policy
+        self.trace = trace
 
     def review(self, pr_title: str, pr_body: str, files: list[PRFile],
                classification: Classification, test: TestResult | None) -> Review:
@@ -217,21 +272,30 @@ class Reviewer:
             "temperature": 0.1,
             "response_format": {"type": "json_object"},
         }
-        req = urllib.request.Request(
-            f"{self.config.model_api_base.rstrip('/')}/chat/completions",
-            data=json.dumps(payload).encode(), method="POST",
-        )
-        req.add_header("Content-Type", "application/json")
-        req.add_header("Authorization", f"Bearer {self.config.model_api_key}")
+        def _note_retry(exc: BaseException, next_attempt: int) -> None:
+            if self.trace is not None:
+                self.trace.event(
+                    "review", "observation",
+                    f"transient model failure ({exc}); retrying once "
+                    f"(attempt {next_attempt} of 2)",
+                    {"tool": "model.review", "attempt": next_attempt})
+
         try:
-            with urllib.request.urlopen(req, timeout=self.config.model_timeout_s) as resp:
-                raw = json.loads(resp.read().decode())
+            raw = post_json_with_retry(
+                f"{self.config.model_api_base.rstrip('/')}/chat/completions",
+                payload,
+                {"Content-Type": "application/json",
+                 "Authorization": f"Bearer {self.config.model_api_key}"},
+                timeout_s=self.config.model_timeout_s,
+                on_retry=_note_retry,
+            )
             content = raw["choices"][0]["message"]["content"]
             parsed = json.loads(content)
         except (urllib.error.URLError, urllib.error.HTTPError, KeyError,
                 IndexError, json.JSONDecodeError) as exc:
             raise RuntimeError(f"model call failed: {exc}") from exc
         review = _validate_findings(parsed.get("findings") or [], files)
+        _attach_suggestion_blocks(review, files)
         review.summary = str(parsed.get("summary") or "")[:2000]
         risk = str(parsed.get("risk") or "low").lower()
         review.risk = risk if risk in ("low", "medium", "high", "critical") else "low"
