@@ -1,0 +1,5 @@
+# Agentware 2026 submission metadata
+track = "T5 Developer Workflow"
+name = "Sentinel"
+pitch = "A PR guardian agent that reviews pull requests, runs their tests, and knows exactly when to stop."
+license = "MIT"

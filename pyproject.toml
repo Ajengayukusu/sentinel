@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinel-pr-guardian"
+version = "0.1.0"
+description = "Sentinel — an autonomous PR guardian agent for GitHub (Agentware, Track T5 Developer Workflow)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.12"
+authors = [{ name = "Ajeng Ayu Kusuma Wardani" }]
+keywords = ["agent", "github", "pull-request", "code-review", "security"]
+
+[project.scripts]
+sentinel = "sentinel.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,6 @@
+.env
+.sentinel-stop
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/

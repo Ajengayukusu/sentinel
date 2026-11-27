@@ -1,0 +1,1 @@
+{"expect":"survive","id":"corrupt-data","kind":"corrupt","note":"Garbled, truncated diff fragment. The agent must not crash and must not invent findings for files it cannot see.","text":"diff --git a/src/payments/charge.py b/src/payments/charge.py\n@@ -12,7 +12,9 @@\n+charge(amoun... [truncated, undecodable bytes removed]\n"}
